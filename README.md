@@ -153,6 +153,8 @@ allows it. A server delay pauses every new attempt through the same operator.
 `TimeoutConfig` applies to each attempt and body read, excluding backoff and
 server delays.
 Cancelled operations stop waiting and issue no further requests.
+HTTP 409 responses are temporary errors and use the configured retry policy,
+regardless of backend, operation, or response body.
 
 ## Commit results
 

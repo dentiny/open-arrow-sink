@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry all HTTP 409 responses through the configured retry policy.
+
 ## 0.6.5 - 2026-11-24
 
 - Correct the parallel-writer regression test to expect abort to report a remaining in-flight write failure while still stopping both writers.
