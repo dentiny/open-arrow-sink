@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+## 0.6.6 - 2026-12-01
+
 - Retry all HTTP 409 responses through the configured retry policy.
+- Release all seven public workspace crates with aligned internal dependency requirements.
 
 ## 0.6.5 - 2026-11-24
 
