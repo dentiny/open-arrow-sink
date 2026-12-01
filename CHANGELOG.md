@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry OCI S3 multipart `UploadPart` conflicts with code `ConcurrentObjectUpdate` through the configured retry policy, preserving the upload session and part bytes.
+
 ## 0.6.5 - 2026-11-24
 
 - Correct the parallel-writer regression test to expect abort to report a remaining in-flight write failure while still stopping both writers.

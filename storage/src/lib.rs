@@ -10,6 +10,7 @@ mod io_metrics;
 mod object_path;
 mod resolver;
 mod retry;
+mod s3_retry;
 mod url;
 mod validation;
 pub use resolver::StorageResolver;

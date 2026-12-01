@@ -153,6 +153,10 @@ allows it. A server delay pauses every new attempt through the same operator.
 `TimeoutConfig` applies to each attempt and body read, excluding backoff and
 server delays.
 Cancelled operations stop waiting and issue no further requests.
+S3 multipart `UploadPart` responses with OCI's `409 ConcurrentObjectUpdate`
+code are temporary errors, so a configured retry layer retries the same part
+without restarting its upload. Other conflicts and conditional writes retain
+OpenDAL's error classification.
 
 ## Commit results
 

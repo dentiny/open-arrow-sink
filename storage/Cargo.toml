@@ -21,6 +21,8 @@ bytes.workspace = true
 futures.workspace = true
 http.workspace = true
 httpdate.workspace = true
+quick-xml.workspace = true
+serde = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["sync", "time"] }
 open-arrow-sink-core.workspace = true
 opendal.workspace = true
