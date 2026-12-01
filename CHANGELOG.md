@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Retry OCI S3 multipart `UploadPart` conflicts with code `ConcurrentObjectUpdate` through the configured retry policy, preserving the upload session and part bytes.
+- Retry all HTTP 409 responses through the configured retry policy.
 
 ## 0.6.5 - 2026-11-24
 

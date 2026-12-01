@@ -1,4 +1,4 @@
-//! Honor HTTP Retry-After with OpenDAL's released retry and timeout layers.
+//! Retry HTTP conflicts and honor Retry-After with OpenDAL's retry layers.
 //!
 //! `RetryAfterLayer` sits between `RetryLayer` and `TimeoutLayer`. Its transport
 //! records a throttled response's server delay, and every attempt through the
@@ -20,6 +20,24 @@ use opendal::{
     },
 };
 use tokio::time::Instant;
+
+pub(crate) struct ConflictRetryTransport {
+    pub(crate) inner: HttpTransporter,
+}
+
+impl HttpTransport for ConflictRetryTransport {
+    async fn fetch(&self, request: http::Request<Buffer>) -> Result<http::Response<HttpBody>> {
+        let response = self.inner.fetch(request).await?;
+        if response.status() == http::StatusCode::CONFLICT {
+            return Err(
+                Error::new(ErrorKind::Conflict, "storage HTTP request returned 409")
+                    .with_context("status", 409)
+                    .set_temporary(),
+            );
+        }
+        Ok(response)
+    }
+}
 
 /// Must be applied after `TimeoutLayer` and before `RetryLayer`. A server delay
 /// pauses every new attempt through the same operator, not only the throttled one.
