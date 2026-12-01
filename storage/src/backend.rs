@@ -270,12 +270,9 @@ impl Storage {
         // Rebuild from the raw operator so policies stay inside metrics and the
         // provider transport receives exactly one storage-owned limiter.
         let context = self.operator.base_context();
-        let mut transport = context.http_transport().clone();
-        if self.operator.info().scheme() == "s3" {
-            transport = HttpTransporter::new(crate::s3_retry::MultipartConflictTransport {
-                inner: transport,
-            });
-        }
+        let transport = HttpTransporter::new(crate::s3_retry::MultipartConflictTransport {
+            inner: context.http_transport().clone(),
+        });
         let transport = self.http_limit.wrap(transport);
         let mut operator = self
             .operator
