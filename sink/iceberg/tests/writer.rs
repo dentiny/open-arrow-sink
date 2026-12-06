@@ -14,6 +14,10 @@ use std::{
     sync::Arc,
 };
 
+#[allow(dead_code)]
+#[path = "../src/arrow_compat.rs"]
+mod arrow_compat;
+
 struct TableSpec {
     partition: Option<UnboundPartitionSpec>,
     value_type: PrimitiveType,
@@ -83,9 +87,9 @@ impl TestTable {
             )
             .await
             .unwrap();
-        let schema = Arc::new(
-            iceberg::arrow::schema_to_arrow_schema(table.metadata().current_schema()).unwrap(),
-        );
+        let schema =
+            iceberg::arrow::schema_to_arrow_schema(table.metadata().current_schema()).unwrap();
+        let schema = arrow_compat::from_iceberg_schema(&schema).unwrap();
         Self {
             catalog,
             identifier: TableIdent::new(namespace, "numbers".into()),
@@ -154,7 +158,7 @@ fn options() -> WriteOptions {
 }
 
 async fn read(table: &iceberg::table::Table) -> Vec<RecordBatch> {
-    table
+    let batches: Vec<_> = table
         .scan()
         .build()
         .unwrap()
@@ -163,7 +167,23 @@ async fn read(table: &iceberg::table::Table) -> Vec<RecordBatch> {
         .unwrap()
         .try_collect()
         .await
-        .unwrap()
+        .unwrap();
+    batches
+        .into_iter()
+        .map(|batch| {
+            let mut ipc = Vec::new();
+            let mut writer =
+                arrow_ipc_iceberg::writer::StreamWriter::try_new(&mut ipc, &batch.schema())
+                    .unwrap();
+            writer.write(&batch).unwrap();
+            writer.finish().unwrap();
+            arrow_ipc::reader::StreamReader::try_new(std::io::Cursor::new(ipc), None)
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+        })
+        .collect()
 }
 async fn files(table: &iceberg::table::Table) -> Vec<iceberg::scan::FileScanTask> {
     table

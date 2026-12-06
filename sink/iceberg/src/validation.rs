@@ -74,7 +74,8 @@ pub(crate) fn validate_table(
     }
     let table_schema =
         schema_to_arrow_schema(table.metadata().current_schema()).map_err(Error::backend)?;
-    if schema.as_ref() != &table_schema {
+    let table_schema = crate::arrow_compat::from_iceberg_schema(&table_schema)?;
+    if schema != &table_schema {
         return Err(Error::SchemaMismatch);
     }
     Ok(())

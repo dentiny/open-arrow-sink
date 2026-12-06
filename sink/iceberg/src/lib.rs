@@ -1,5 +1,6 @@
 //! Append batches to an existing Iceberg table.
 
+mod arrow_compat;
 mod committer;
 mod compression;
 mod error;

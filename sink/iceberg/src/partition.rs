@@ -1,9 +1,10 @@
+use arrow_array_iceberg::RecordBatch;
 use iceberg::Result;
 use iceberg::arrow::RecordBatchPartitionSplitter;
 use iceberg::spec::{DataFile, PartitionKey, PartitionSpecRef, SchemaRef, Struct};
 use iceberg::writer::partitioning::{PartitioningWriter, fanout_writer::FanoutWriter};
 use iceberg::writer::{IcebergWriter, IcebergWriterBuilder};
-use open_arrow_sink_core::{RecordBatch, async_trait};
+use open_arrow_sink_core::async_trait;
 
 /// The partition writer strategy for a validated table.
 pub(crate) enum WriterKind {
