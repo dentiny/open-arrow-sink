@@ -14,15 +14,10 @@ serde.workspace = true
 typetag.workspace = true
 open-arrow-sink-core.workspace = true
 iceberg.workspace = true
-# Iceberg 0.11 uses Arrow and Parquet 58 internally.
-arrow-array-iceberg = { package = "arrow-array", version = "58.4" }
-arrow-ipc = "59.2.0"
-arrow-ipc-iceberg = { package = "arrow-ipc", version = "58.4" }
-arrow-schema-iceberg = { package = "arrow-schema", version = "58.4" }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
-parquet = { version = "58.4", default-features = false, features = ["arrow"] }
+parquet = { workspace = true, features = ["arrow"] }
 open-arrow-sink-layer.workspace = true
 rstest.workspace = true
 arrow-array.workspace = true

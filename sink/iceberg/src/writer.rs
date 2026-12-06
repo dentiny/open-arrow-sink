@@ -19,7 +19,6 @@ impl DataWriter for IcebergTableWriter {
     async fn write(&mut self, batch: RecordBatch) -> Result<()> {
         self.state.begin()?;
         validation::validate_batch(&self.schema, &batch)?;
-        let batch = crate::arrow_compat::to_iceberg(&batch)?;
         self.inner.write(batch).await.map_err(Error::backend)?;
         self.state.complete();
         Ok(())
