@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.6.7 - 2026-12-06
+
+- Release all seven public workspace crates at 0.6.7 with aligned internal dependency requirements.
+- Upgrade to stable Lance 15.0.0, Arrow and Parquet 59.3.3, and DataFusion 55 (#268).
+- Use the Arrow 59 Iceberg SDK revision so the Iceberg and Lance sinks share the same Arrow types.
+
 ## 0.6.6 - 2026-12-01
 
 - Retry all HTTP 409 responses through the configured retry policy.
