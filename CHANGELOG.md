@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-26
+
+- Move to Arrow and Parquet 59, DataFusion 55 and Lance 15.
+- Temporarily remove the top-level Iceberg feature. The adapter stays in the workspace pending an Arrow 59 release of the Iceberg SDK.
+
 ## 0.6.6 - 2026-12-01
 
 - Retry all HTTP 409 responses through the configured retry policy.
