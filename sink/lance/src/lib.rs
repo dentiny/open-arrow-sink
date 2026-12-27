@@ -19,7 +19,7 @@ pub use sink::LanceDatasetSink;
 /// Its fields are private so native Lance transaction types remain internal.
 pub struct LanceFragments {
     summary: open_arrow_sink_core::CommitSummary,
-    transaction: lance::dataset::transaction::Transaction,
+    transaction: Option<lance::dataset::transaction::Transaction>,
 }
 
 mod index;

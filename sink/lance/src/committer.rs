@@ -1,3 +1,4 @@
+use lance_idempotent_commit::PreparedAppend;
 use std::sync::Arc;
 
 use lance::dataset::transaction::{Operation, Transaction};
@@ -9,26 +10,16 @@ use crate::{
 
 pub(crate) struct LanceCommitter {
     pub destination: LanceDestination,
+    pub append: Option<PreparedAppend>,
     pub indexes: Vec<IndexSpec>,
     pub storage_version: Option<lance_file::version::LanceFileVersion>,
 }
 
-#[async_trait]
-impl SessionCommitter<LanceFragments> for LanceCommitter {
-    async fn commit(
-        self: Box<Self>,
-        outputs: Vec<LanceFragments>,
-    ) -> Result<open_arrow_sink_core::CommitSummary> {
-        let mut summary = open_arrow_sink_core::CommitSummary::default();
-        for output in &outputs {
-            summary.rows_committed += output.summary.rows_committed;
-            summary.rows_skipped += output.summary.rows_skipped;
-            summary.rows_failed_blobs += output.summary.rows_failed_blobs;
-        }
-        let transaction = merge_transactions(outputs)?;
-        // One manifest publication assigns fragment IDs across all workers.
-        // Retain files on failure: publication may already have succeeded.
-        let mut builder = self.destination.commit_builder();
+impl LanceCommitter {
+    fn configure<'a>(
+        &self,
+        mut builder: lance::dataset::CommitBuilder<'a>,
+    ) -> lance::dataset::CommitBuilder<'a> {
         if let Some(version) = self.storage_version {
             // Fragment writes and manifest publication must use the same format.
             // Lance preserves the existing manifest default for append operations.
@@ -42,10 +33,41 @@ impl SessionCommitter<LanceFragments> for LanceCommitter {
                 .with_session(self.destination.isolated_session())
                 .with_commit_handler(Arc::new(IndexedCommitHandler {
                     destination: self.destination.clone(),
-                    indexes: self.indexes,
+                    indexes: self.indexes.clone(),
                 }));
         }
-        builder.execute(transaction).await.map_err(Error::backend)?;
+        builder
+    }
+}
+
+#[async_trait]
+impl SessionCommitter<LanceFragments> for LanceCommitter {
+    async fn commit(
+        mut self: Box<Self>,
+        outputs: Vec<LanceFragments>,
+    ) -> Result<open_arrow_sink_core::CommitSummary> {
+        let mut summary = open_arrow_sink_core::CommitSummary::default();
+        for output in &outputs {
+            summary.rows_committed += output.summary.rows_committed;
+            summary.rows_skipped += output.summary.rows_skipped;
+            summary.rows_failed_blobs += output.summary.rows_failed_blobs;
+        }
+        if let Some(prepared) = self.append.take() {
+            let outcome = prepared
+                .execute_with(
+                    |_| async move { merge_transactions(outputs).map_err(error::native_storage) },
+                    |builder| self.configure(builder),
+                )
+                .await
+                .map_err(Error::backend)?;
+            summary.rows_committed = outcome.rows_committed(summary.rows_committed);
+        } else {
+            let transaction = merge_transactions(outputs)?;
+            self.configure(self.destination.commit_builder())
+                .execute(transaction)
+                .await
+                .map_err(Error::backend)?;
+        }
         Ok(summary)
     }
     async fn abort(self: Box<Self>) -> Result<()> {
@@ -56,14 +78,16 @@ impl SessionCommitter<LanceFragments> for LanceCommitter {
 /// Combine worker fragments without publishing or discarding native transaction metadata.
 fn merge_transactions(outputs: Vec<LanceFragments>) -> Result<Transaction> {
     let mut outputs = outputs.into_iter();
-    let LanceFragments {
-        mut transaction, ..
-    } = outputs.next().ok_or_else(error::empty_writer_session)?;
+    let mut transaction = outputs
+        .next()
+        .and_then(|o| o.transaction)
+        .ok_or_else(error::empty_writer_session)?;
     for LanceFragments {
         transaction: incoming,
         ..
     } in outputs
     {
+        let incoming = incoming.ok_or_else(error::empty_writer_session)?;
         if transaction.read_version != incoming.read_version {
             return Err(error::different_dataset_versions());
         }

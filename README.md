@@ -93,6 +93,19 @@ uncommitted write. Retained files are left in place and are not included in the
 new manifest. Create still rejects an occupied destination, and Append requires
 an existing dataset.
 
+For a retryable Lance append, pass a stable key to
+`LanceDatasetSink::with_commit_key`. Each key identifies one logical write per
+dataset. Use a new key for independent writes and changed input. The sink
+trusts the caller and never hashes the rows. Reusing a key with changed data
+can silently skip that data. Without a key each session is independent.
+
+Keyed appends require atomic create on the destination store. Keep the
+dataset's `_append_keys/` records and Lance version and transaction history
+through the retry window. The `lance-idempotent-commit` crate saves the original token
+before staging. Keep secrets out of keys and dataset URIs, which are persisted.
+A known replay accepts batches without staging files and reports zero new rows.
+Concurrent attempts can still stage files before Lance chooses the winner.
+
 Run the Parquet example with a new destination directory:
 
 ```sh

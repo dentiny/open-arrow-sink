@@ -20,6 +20,7 @@ pub struct LanceDatasetSink {
     sources: Option<Arc<StorageResolver>>,
     downloader: Arc<BlobDownloader>,
     encoding_buffer_size: Option<NonZeroUsize>,
+    commit_key: Option<String>,
 }
 
 impl Default for LanceDatasetSink {
@@ -31,6 +32,7 @@ impl Default for LanceDatasetSink {
                 BlobDownloader::with_defaults().expect("valid default download limits"),
             ),
             encoding_buffer_size: None,
+            commit_key: None,
         }
     }
 }
@@ -47,6 +49,14 @@ impl LanceDatasetSink {
     pub fn with_config(mut self, config: StorageConfig) -> Result<Self> {
         self.destination_resolver = self.destination_resolver.with_config(config)?;
         Ok(self)
+    }
+
+    /// Identify a logical append across sessions. Reuse the same key only for
+    /// retries of identical input. A reused key suppresses even changed data.
+    /// Omit it for independent writes. Create and overwrite ignore this setting.
+    pub fn with_commit_key(mut self, key: impl Into<String>) -> Self {
+        self.commit_key = Some(key.into());
+        self
     }
 
     pub fn with_blob_downloader(mut self, downloader: Arc<BlobDownloader>) -> Self {
@@ -175,14 +185,25 @@ impl ParallelSink for LanceDatasetSink {
         let existing = destination
             .prepare(&schemas.logical, options.mode, storage_version)
             .await?;
-        crate::validation::validate_index_requests(existing.as_ref(), &options).await?;
         let existing = existing.map(Arc::new);
+        let (append, existing) = match (options.mode, &self.commit_key, existing) {
+            (WriteMode::Append, Some(key), Some(dataset)) => {
+                let prepared = lance_idempotent_commit::AppendToken::prepare(dataset, key.clone())
+                    .await
+                    .map_err(open_arrow_sink_core::Error::backend)?;
+                let snapshot = prepared.snapshot().cloned();
+                (Some(prepared), snapshot)
+            }
+            (_, _, dataset) => (None, dataset),
+        };
+        crate::validation::validate_index_requests(existing.as_deref(), &options).await?;
         let writers = (0..count.get())
             .map(|_| {
                 Box::new(crate::parallel::FragmentWriter::new(
                     schemas.clone(),
                     &destination,
                     existing.clone(),
+                    append.is_some() && existing.is_none(),
                     params.clone(),
                     &options,
                 )) as Box<dyn DataWriter<Output = Self::Output>>
@@ -192,6 +213,7 @@ impl ParallelSink for LanceDatasetSink {
             writers,
             committer: Box::new(crate::committer::LanceCommitter {
                 destination,
+                append,
                 indexes: options.indexes,
                 storage_version,
             }),
