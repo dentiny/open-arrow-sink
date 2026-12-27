@@ -101,9 +101,10 @@ can silently skip that data. Without a key each session is independent.
 
 Keyed appends require atomic create on the destination store. Keep the
 dataset's `_append_keys/` records and Lance version and transaction history
-through the retry window. The record saves the original read version before
-publication. Lance decides whether the append already committed.
-Retries can leave unreferenced fragment files.
+through the retry window. The `lance-idempotent-commit` crate saves the original token
+before staging. Keep secrets out of keys and dataset URIs, which are persisted.
+A known replay accepts batches without staging files and reports zero new rows.
+Concurrent attempts can still stage files before Lance chooses the winner.
 
 Run the Parquet example with a new destination directory:
 

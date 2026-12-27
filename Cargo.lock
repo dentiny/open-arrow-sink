@@ -3462,6 +3462,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lance-idempotent-commit"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9c3552e4bcd9251f9e5fca9e76087799e8547bbc329873ab799b9a848c4a48d"
+dependencies = [
+ "blake3",
+ "lance",
+ "lance-table",
+ "object_store 0.14.2",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lance-index"
 version = "15.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4396,7 +4411,6 @@ dependencies = [
  "arrow-buffer",
  "arrow-cast",
  "arrow-schema",
- "blake3",
  "bytes",
  "datafusion-physical-plan",
  "futures",
@@ -4404,6 +4418,7 @@ dependencies = [
  "lance",
  "lance-encoding",
  "lance-file",
+ "lance-idempotent-commit",
  "lance-index",
  "lance-io",
  "lance-linalg",

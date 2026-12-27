@@ -32,7 +32,7 @@ async fn check(sink: &LanceDatasetSink, uri: &Url, version: u64, rows: usize) {
     assert!(
         txn.transaction_properties
             .unwrap()
-            .contains_key("open-arrow-sink.append.v1")
+            .contains_key(lance_idempotent_commit::APPEND_KEY)
     );
 }
 
@@ -134,4 +134,43 @@ async fn missing_key_keeps_independent_writes_and_blank_key_fails() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn indexed_retry_skips_staging_and_index_creation() {
+    use lance::index::DatasetIndexExt;
+    use open_arrow_sink_core::{IndexSpec, IndexType};
+    let storage = memory_warehouse();
+    let uri = url(&storage, "indexed/");
+    let sink = LanceDatasetSink::new(storage.clone()).with_commit_key("batch-1");
+    let batch = int64_batch("id", vec![Some(1), Some(2), Some(3)]);
+    write_batches(
+        &sink,
+        uri.clone(),
+        std::slice::from_ref(&batch),
+        unordered_options(),
+    )
+    .await;
+    let options = unordered_options()
+        .with_mode(WriteMode::Append)
+        .with_indexes(vec![IndexSpec::new("id", IndexType::Scalar)]);
+    write_batches(
+        &sink,
+        uri.clone(),
+        std::slice::from_ref(&batch),
+        options.clone(),
+    )
+    .await;
+    let path = storage.path(&uri).unwrap();
+    let before = storage.list(&path).await.unwrap().len();
+    let mut writer = sink
+        .open(uri.clone(), batch.schema(), options)
+        .await
+        .unwrap();
+    writer.write(batch).await.unwrap();
+    assert_eq!(writer.commit().await.unwrap().rows_committed, 0);
+    assert_eq!(storage.list(&path).await.unwrap().len(), before);
+    check(&sink, &uri, 2, 6).await;
+    let ds = sink.dataset_builder(uri).unwrap().load().await.unwrap();
+    assert_eq!(ds.load_indices().await.unwrap().len(), 1);
 }

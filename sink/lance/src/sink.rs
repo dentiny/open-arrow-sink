@@ -109,7 +109,6 @@ impl LanceDatasetSink {
             options.io_metrics.as_ref(),
         )?;
         destination.encoding_buffer_size = self.encoding_buffer_size;
-        destination.commit_key = self.commit_key.clone();
         Ok(destination)
     }
     /// Configure native Lance reads with the same shared operator as writes.
@@ -186,14 +185,35 @@ impl ParallelSink for LanceDatasetSink {
         let existing = destination
             .prepare(&schemas.logical, options.mode, storage_version)
             .await?;
-        crate::validation::validate_index_requests(existing.as_ref(), &options).await?;
-        let existing = existing.map(Arc::new);
+        let mut existing = existing.map(Arc::new);
+        let append = if let (WriteMode::Append, Some(key), Some(dataset)) =
+            (options.mode, &self.commit_key, &existing)
+        {
+            let prepared =
+                lance_idempotent_commit::AppendToken::prepare(dataset.clone(), key.clone())
+                    .await
+                    .map_err(open_arrow_sink_core::Error::backend)?;
+            if let lance_idempotent_commit::PreparedAppend::Ready { snapshot, .. } = &prepared {
+                existing = Some(snapshot.clone());
+            }
+            Some(prepared)
+        } else {
+            None
+        };
+        let replay = matches!(
+            append,
+            Some(lance_idempotent_commit::PreparedAppend::AlreadyCommitted(_))
+        );
+        if !replay {
+            crate::validation::validate_index_requests(existing.as_deref(), &options).await?;
+        }
         let writers = (0..count.get())
             .map(|_| {
                 Box::new(crate::parallel::FragmentWriter::new(
                     schemas.clone(),
                     &destination,
                     existing.clone(),
+                    replay,
                     params.clone(),
                     &options,
                 )) as Box<dyn DataWriter<Output = Self::Output>>
@@ -203,6 +223,7 @@ impl ParallelSink for LanceDatasetSink {
             writers,
             committer: Box::new(crate::committer::LanceCommitter {
                 destination,
+                append,
                 indexes: options.indexes,
                 storage_version,
             }),

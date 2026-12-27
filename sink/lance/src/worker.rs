@@ -77,7 +77,7 @@ impl FragmentTask {
                 rows_committed: self.rows,
                 ..Default::default()
             },
-            transaction: result.map_err(Error::backend)?.map_err(Error::backend)?,
+            transaction: Some(result.map_err(Error::backend)?.map_err(Error::backend)?),
         })
     }
     pub async fn abort(&mut self) {
@@ -157,7 +157,7 @@ mod tests {
             );
             worker.write(batch.clone()).await.unwrap();
             let output = worker.finish().await.unwrap();
-            assert_eq!(output.transaction.read_version, read_version);
+            assert_eq!(output.transaction.unwrap().read_version, read_version);
         }
         // Fragment workers never publish their transactions themselves.
         assert_eq!(
