@@ -10,6 +10,7 @@ use tokio::{sync::mpsc, task::JoinHandle};
 // sender or task is taken, that writer is terminal.
 pub(crate) struct FragmentTask {
     rows: u64,
+    content: Option<crate::append::Content>,
     sender: Option<mpsc::Sender<RecordBatch>>,
     task: Option<JoinHandle<lance::Result<Transaction>>>,
 }
@@ -29,6 +30,8 @@ impl FragmentTask {
             Box::pin(RecordBatchStreamAdapter::new(schema, batches)) as SendableRecordBatchStream;
         let params = destination.bind_write_params(params);
         let uri = destination.url.to_string();
+        let content = matches!(params.mode, lance::dataset::WriteMode::Append)
+            .then(crate::append::Content::default);
         let task = tokio::spawn(async move {
             // Share the snapshot validated when opening the write session.
             let destination = existing.map_or(
@@ -42,11 +45,15 @@ impl FragmentTask {
         });
         Self {
             rows: 0,
+            content,
             sender: Some(sender),
             task: Some(task),
         }
     }
     pub async fn write(&mut self, batch: RecordBatch) -> Result<()> {
+        if let Some(content) = &mut self.content {
+            content.add(&batch)?;
+        }
         let rows = batch.num_rows() as u64;
         if self
             .sender
@@ -73,6 +80,7 @@ impl FragmentTask {
             .await;
         self.task.take();
         Ok(LanceFragments {
+            content: self.content.take().unwrap_or_default(),
             summary: open_arrow_sink_core::CommitSummary {
                 rows_committed: self.rows,
                 ..Default::default()
@@ -181,6 +189,7 @@ mod tests {
         });
         let mut worker = FragmentTask {
             rows: 0,
+            content: None,
             sender: Some(sender),
             task: Some(task),
         };

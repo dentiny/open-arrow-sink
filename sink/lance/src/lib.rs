@@ -1,5 +1,6 @@
 //! Versioned Lance datasets over shared OpenDAL storage. Requires a Tokio runtime.
 
+mod append;
 mod blob;
 mod blob_input;
 mod committer;
@@ -18,6 +19,7 @@ pub use sink::LanceDatasetSink;
 /// Pass this opaque output to the same write session's committer to publish it.
 /// Its fields are private so native Lance transaction types remain internal.
 pub struct LanceFragments {
+    content: crate::append::Content,
     summary: open_arrow_sink_core::CommitSummary,
     transaction: lance::dataset::transaction::Transaction,
 }
