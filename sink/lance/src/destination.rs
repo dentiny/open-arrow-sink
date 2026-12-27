@@ -14,6 +14,7 @@ pub(crate) struct LanceDestination {
     pub storage: Storage,
     pub downloader: Arc<open_arrow_sink_storage::BlobDownloader>,
     pub url: Url,
+    pub append_scope: Option<String>,
     pub path: ObjectPath,
     session: Arc<Session>,
     pub encoding_buffer_size: Option<std::num::NonZeroUsize>,
@@ -40,6 +41,7 @@ impl LanceDestination {
         Ok(Self {
             storage,
             downloader,
+            append_scope: None,
             url,
             path,
             session,
@@ -54,8 +56,14 @@ impl LanceDestination {
         storage_version: Option<lance_file::version::LanceFileVersion>,
     ) -> Result<Option<lance::Dataset>> {
         if mode == WriteMode::Append {
+            let mut builder = self.dataset_builder();
+            if let Some(scope) = &self.append_scope
+                && let Some(version) = crate::append::base(self, scope).await?
+            {
+                builder = builder.with_version(version);
+            }
             return crate::validation::check_existing_dataset(
-                self.dataset_builder(),
+                builder,
                 Some(schema),
                 storage_version,
             )

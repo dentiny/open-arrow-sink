@@ -215,6 +215,7 @@ mod tests {
                 ..Default::default()
             });
             LanceFragments {
+                content: crate::append::Content::default(),
                 summary: open_arrow_sink_core::CommitSummary {
                     rows_committed: batch().num_rows() as u64,
                     ..Default::default()
