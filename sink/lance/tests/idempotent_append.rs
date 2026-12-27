@@ -39,8 +39,8 @@ async fn check(sink: &LanceDatasetSink, uri: &Url, version: u64, rows: usize) {
 #[tokio::test]
 async fn retry_across_partitions_and_other_commits() {
     let (sink, uri) = fixture().await;
-    let a = sink.clone().with_append_scope("A");
-    let b = sink.clone().with_append_scope("B");
+    let a = sink.clone().with_commit_key("A");
+    let b = sink.clone().with_commit_key("B");
     let options = unordered_options().with_mode(WriteMode::Append);
     let rows = int64_batch("id", vec![Some(1), None, Some(2), Some(1)]);
     let mut session = a
@@ -68,7 +68,7 @@ async fn retry_across_partitions_and_other_commits() {
     )
     .await;
     check(&b, &uri, 3, 9).await;
-    let retry = sink.with_append_scope("A");
+    let retry = sink.with_commit_key("A");
     write_batches(
         &retry,
         uri.clone(),
@@ -78,24 +78,21 @@ async fn retry_across_partitions_and_other_commits() {
     .await;
     check(&retry, &uri, 3, 9).await;
 
-    for values in [
-        vec![Some(1), None, Some(2)],
-        vec![Some(1), None, Some(3), Some(1)],
-    ] {
-        let mut writer = retry
-            .open(uri.clone(), rows.schema(), options.clone())
-            .await
-            .unwrap();
-        writer.write(int64_batch("id", values)).await.unwrap();
-        assert!(writer.commit().await.is_err());
-    }
+    // The caller owns input identity. The sink does not inspect rows.
+    write_batches(
+        &retry,
+        uri.clone(),
+        &[int64_batch("id", vec![None, Some(99)])],
+        options,
+    )
+    .await;
     check(&retry, &uri, 3, 9).await;
 }
 
 #[tokio::test]
 async fn concurrent_attempts_converge() {
     let (sink, uri) = fixture().await;
-    let sink = sink.with_append_scope("same");
+    let sink = sink.with_commit_key("same");
     let batch = int64_batch("id", vec![None, Some(1)]);
     let options = unordered_options().with_mode(WriteMode::Append);
     let write = || {
@@ -108,4 +105,33 @@ async fn concurrent_attempts_converge() {
     };
     tokio::join!(write(), write());
     check(&sink, &uri, 2, 3).await;
+}
+
+#[tokio::test]
+async fn missing_key_keeps_independent_writes_and_blank_key_fails() {
+    let (sink, uri) = fixture().await;
+    let batch = int64_batch("id", vec![None, Some(1)]);
+    let options = unordered_options().with_mode(WriteMode::Append);
+    for _ in 0..2 {
+        write_batches(
+            &sink,
+            uri.clone(),
+            std::slice::from_ref(&batch),
+            options.clone(),
+        )
+        .await;
+    }
+    let ds = sink
+        .dataset_builder(uri.clone())
+        .unwrap()
+        .load()
+        .await
+        .unwrap();
+    assert_eq!(ds.count_rows(None).await.unwrap(), 5);
+    assert!(
+        sink.with_commit_key("  ")
+            .open(uri, batch.schema(), options)
+            .await
+            .is_err()
+    );
 }

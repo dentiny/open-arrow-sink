@@ -14,7 +14,7 @@ pub(crate) struct LanceDestination {
     pub storage: Storage,
     pub downloader: Arc<open_arrow_sink_storage::BlobDownloader>,
     pub url: Url,
-    pub append_scope: Option<String>,
+    pub commit_key: Option<String>,
     pub path: ObjectPath,
     session: Arc<Session>,
     pub encoding_buffer_size: Option<std::num::NonZeroUsize>,
@@ -41,7 +41,7 @@ impl LanceDestination {
         Ok(Self {
             storage,
             downloader,
-            append_scope: None,
+            commit_key: None,
             url,
             path,
             session,
@@ -57,10 +57,16 @@ impl LanceDestination {
     ) -> Result<Option<lance::Dataset>> {
         if mode == WriteMode::Append {
             let mut builder = self.dataset_builder();
-            if let Some(scope) = &self.append_scope
-                && let Some(version) = crate::append::base(self, scope).await?
-            {
-                builder = builder.with_version(version);
+            if let Some(key) = &self.commit_key {
+                if key.trim().is_empty() {
+                    return Err(Error::InvalidConfig(
+                        "append commit key must not be blank".into(),
+                    ));
+                }
+                let digest = blake3::hash(key.as_bytes()).to_hex();
+                if let Some(version) = crate::append::base(self, digest.as_str()).await? {
+                    builder = builder.with_version(version);
+                }
             }
             return crate::validation::check_existing_dataset(
                 builder,

@@ -20,7 +20,7 @@ pub struct LanceDatasetSink {
     sources: Option<Arc<StorageResolver>>,
     downloader: Arc<BlobDownloader>,
     encoding_buffer_size: Option<NonZeroUsize>,
-    append_scope: Option<String>,
+    commit_key: Option<String>,
 }
 
 impl Default for LanceDatasetSink {
@@ -32,7 +32,7 @@ impl Default for LanceDatasetSink {
                 BlobDownloader::with_defaults().expect("valid default download limits"),
             ),
             encoding_buffer_size: None,
-            append_scope: None,
+            commit_key: None,
         }
     }
 }
@@ -51,13 +51,11 @@ impl LanceDatasetSink {
         Ok(self)
     }
 
-    /// Identify one logical append across reopened sessions. Reuse the scope on
-    /// retry and allocate a new one for independent writes, even for equal rows.
-    /// The sink derives a key from this scope and the unordered materialized rows.
-    /// Retain the dataset's _append_scopes and Lance history during the retry window.
-    /// Without a scope each open is an independent logical write.
-    pub fn with_append_scope(mut self, scope: impl Into<String>) -> Self {
-        self.append_scope = Some(scope.into());
+    /// Identify a logical append across sessions. Reuse the same key only for
+    /// retries of identical input. A reused key suppresses even changed data.
+    /// Omit it for independent writes. Create and overwrite ignore this setting.
+    pub fn with_commit_key(mut self, key: impl Into<String>) -> Self {
+        self.commit_key = Some(key.into());
         self
     }
 
@@ -111,7 +109,7 @@ impl LanceDatasetSink {
             options.io_metrics.as_ref(),
         )?;
         destination.encoding_buffer_size = self.encoding_buffer_size;
-        destination.append_scope = self.append_scope.clone();
+        destination.commit_key = self.commit_key.clone();
         Ok(destination)
     }
     /// Configure native Lance reads with the same shared operator as writes.

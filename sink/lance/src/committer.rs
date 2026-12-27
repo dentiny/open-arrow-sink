@@ -20,9 +20,7 @@ impl SessionCommitter<LanceFragments> for LanceCommitter {
         outputs: Vec<LanceFragments>,
     ) -> Result<open_arrow_sink_core::CommitSummary> {
         let mut summary = open_arrow_sink_core::CommitSummary::default();
-        let mut content = crate::append::Content::default();
         for output in &outputs {
-            content.merge(output.content);
             summary.rows_committed += output.summary.rows_committed;
             summary.rows_skipped += output.summary.rows_skipped;
             summary.rows_failed_blobs += output.summary.rows_failed_blobs;
@@ -47,26 +45,25 @@ impl SessionCommitter<LanceFragments> for LanceCommitter {
                     indexes: self.indexes,
                 }));
         }
-        let append = matches!(transaction.operation, Operation::Append { .. });
-        if append {
-            let key = if let Some(scope) = &self.destination.append_scope {
-                let key = content.key(scope);
-                crate::append::bind(&self.destination, scope, transaction.read_version, &key)
-                    .await?;
-                key
-            } else {
-                content.key(&uuid::Uuid::new_v4().to_string())
-            };
+        let key = self
+            .destination
+            .commit_key
+            .as_deref()
+            .filter(|_| matches!(transaction.operation, Operation::Append { .. }));
+        if let Some(key) = key {
+            let digest = blake3::hash(key.as_bytes()).to_hex();
+            crate::append::bind(&self.destination, digest.as_str(), transaction.read_version)
+                .await?;
             Arc::make_mut(
                 transaction
                     .transaction_properties
                     .get_or_insert_with(Default::default),
             )
-            .insert(crate::append::PROPERTY.to_owned(), key);
+            .insert(crate::append::PROPERTY.to_owned(), digest.to_string());
             builder = builder.with_append_idempotency_property(crate::append::PROPERTY);
         }
         if let Err(err) = builder.execute(transaction).await
-            && (!append || err.append_already_committed_version().is_none())
+            && (key.is_none() || err.append_already_committed_version().is_none())
         {
             return Err(Error::backend(err));
         }
