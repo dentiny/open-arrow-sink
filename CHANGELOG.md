@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-27
+
+- Add optional commit keys for retryable Lance appends (#274). Reuse a key only for the same logical append.
+- Skip fragment staging for known replays and count new rows only for the winning writer.
+- Keep OpenDAL 0.59 on the 0.7 release line.
+
 ## 0.7.0 - 2026-12-26
 
 - Move to Arrow and Parquet 59, DataFusion 55 and Lance 15.

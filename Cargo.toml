@@ -11,7 +11,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.7.0"
+version = "0.7.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/dentiny/open-arrow-sink"
@@ -67,10 +67,10 @@ futures = { version = "0.3", default-features = false, features = ["std"] }
 parquet = { version = "59.2.0", default-features = false }
 tokio = "1"
 thiserror = "2"
-open-arrow-sink-storage = { path = "storage", version = "0.7.0" }
-open-arrow-sink-core = { path = "core", version = "0.7.0" }
-open-arrow-sink-layer = { path = "layer", version = "0.7.0" }
-open-arrow-sink-parquet = { path = "sink/parquet", version = "0.7.0" }
+open-arrow-sink-storage = { path = "storage", version = "0.7.1" }
+open-arrow-sink-core = { path = "core", version = "0.7.1" }
+open-arrow-sink-layer = { path = "layer", version = "0.7.1" }
+open-arrow-sink-parquet = { path = "sink/parquet", version = "0.7.1" }
 
 [package]
 name = "open-arrow-sink"
@@ -103,5 +103,5 @@ open-arrow-sink-parquet = { workspace = true, optional = true }
 
 [dependencies.open-arrow-sink-lance]
 path = "sink/lance"
-version = "0.7.0"
+version = "0.7.1"
 optional = true
