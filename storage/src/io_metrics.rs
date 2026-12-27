@@ -43,6 +43,9 @@ impl Service for Metered<Servicer> {
     fn capability(&self) -> Capability {
         self.inner.capability()
     }
+    fn hints(&self) -> opendal::Hints {
+        self.inner.hints()
+    }
     fn read(&self, ctx: &OperationContext, path: &str, args: OpRead) -> Result<Self::Reader> {
         Ok(self.wrap(self.inner.read(ctx, path, args)?))
     }

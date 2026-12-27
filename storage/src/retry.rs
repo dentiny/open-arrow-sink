@@ -174,6 +174,10 @@ impl Service for GateService {
         self.inner.capability()
     }
 
+    fn hints(&self) -> opendal::Hints {
+        self.inner.hints()
+    }
+
     async fn create_dir(
         &self,
         ctx: &OperationContext,
