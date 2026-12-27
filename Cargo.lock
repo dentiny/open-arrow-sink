@@ -4446,7 +4446,6 @@ dependencies = [
  "arrow-array",
  "arrow-buffer",
  "arrow-cast",
- "arrow-row",
  "arrow-schema",
  "blake3",
  "bytes",

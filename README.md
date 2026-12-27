@@ -93,17 +93,16 @@ uncommitted write. Retained files are left in place and are not included in the
 new manifest. Create still rejects an occupied destination, and Append requires
 an existing dataset.
 
-For a retryable Lance append, pass a stable job ID to
-`LanceDatasetSink::with_append_scope`. Use a fresh scope for each independent
-append. Without a scope each session represents an independent write.
-The sink hashes the materialized Arrow rows, ignoring order, batch boundaries
-and fragment names while counting duplicates. Changing the input after a scope
-has been bound fails the write.
+For a retryable Lance append, pass a stable key to
+`LanceDatasetSink::with_commit_key`. Each key identifies one logical write per
+dataset. Use a new key for independent writes and changed input. The sink
+trusts the caller and never hashes the rows. Reusing a key with changed data
+can silently skip that data. Without a key each session is independent.
 
-Scoped appends require atomic create on the destination store. Keep the
-dataset's `_append_scopes/` records and Lance version and transaction history
-through the retry window. The record saves the original read version and key
-before publication. Lance decides whether the append already committed.
+Keyed appends require atomic create on the destination store. Keep the
+dataset's `_append_keys/` records and Lance version and transaction history
+through the retry window. The record saves the original read version before
+publication. Lance decides whether the append already committed.
 Retries can leave unreferenced fragment files.
 
 Run the Parquet example with a new destination directory:
