@@ -219,17 +219,20 @@ mod tests {
                     rows_committed: batch().num_rows() as u64,
                     ..Default::default()
                 },
-                transaction: InsertBuilder::new(self.url.as_str())
-                    .with_params(&params)
-                    .execute_uncommitted(vec![batch()])
-                    .await
-                    .unwrap(),
+                transaction: Some(
+                    InsertBuilder::new(self.url.as_str())
+                        .with_params(&params)
+                        .execute_uncommitted(vec![batch()])
+                        .await
+                        .unwrap(),
+                ),
             }
         }
 
         fn committer(&self, indexes: Vec<IndexSpec>) -> Box<LanceCommitter> {
             Box::new(LanceCommitter {
                 destination: self.clone(),
+                append: None,
                 indexes,
                 storage_version: None,
             })
@@ -311,8 +314,8 @@ mod tests {
         let first = dest.stage(WriteMode::Append).await;
         let second = dest.stage(WriteMode::Append).await;
         assert_eq!(
-            first.transaction.read_version,
-            second.transaction.read_version
+            first.transaction.as_ref().unwrap().read_version,
+            second.transaction.as_ref().unwrap().read_version
         );
         let (first, second) = tokio::join!(
             dest.committer(indexes(Policy::Rebuild)).commit(vec![first]),
