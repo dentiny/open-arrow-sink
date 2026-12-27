@@ -1,7 +1,7 @@
 # open-arrow-sink
 
 A Rust library for writing Apache Arrow `RecordBatch` values to Parquet
-directories, Iceberg tables, and Lance datasets. Use it as the output stage of
+directories and Lance datasets. Use it as the output stage of
 a data preparation or ingestion pipeline.
 
 [open-arrow-access](https://github.com/dentiny/open-arrow-access) is the upstream
@@ -22,7 +22,7 @@ flowchart LR
     Sink --> Writers["DataWriter(s): encode output"]
     Writers --> Storage["Storage: OpenDAL byte I/O"]
     Writers --> Committer["SessionCommitter: publish outputs"]
-    Storage --> Destination["Parquet / Iceberg / Lance"]
+    Storage --> Destination["Parquet / Lance"]
     Committer --> Destination
 ```
 
@@ -80,12 +80,11 @@ committer. Arrow layers control writes; OpenDAL layers control byte I/O.
 | Backend | Facade feature | Modes | Publication | Example |
 | --- | --- | --- | --- | --- |
 | Parquet directory | `sink-parquet` | Create, Append | Files may be visible before commit; no directory transaction | [write_directory.rs](sink/parquet/examples/write_directory.rs) |
-| Iceberg table | `sink-iceberg` | Append to an existing table | One native fast-append transaction | [append.rs](sink/iceberg/examples/append.rs) |
 | Lance dataset | `sink-lance` | Create, Append, Overwrite | One atomic manifest for data and requested indexes | [write_lance.rs](sink/lance/examples/write_lance.rs) |
 
 Facade features default to empty. Enable the backend you need; see
 [Cargo.toml](Cargo.toml) for cloud and codec features. Options default to Create
-and Unordered; Iceberg requires explicit Append. Bundled sinks reject
+and Unordered. Bundled sinks reject
 PreserveInput. Check `Sink::capability()` and backend validation for supported
 options.
 
@@ -296,3 +295,7 @@ It may run concurrently and should not block. Reporter errors fail the conversio
 The library does not store an unbounded list of failures. Custom downloaders must
 return `Error::NotFound` for missing objects; error-message strings are not parsed.
 The older broad `SkipRow`/`Null` policies retain their existing behavior.
+
+## Iceberg compatibility
+
+The 0.7 release omits the `sink-iceberg` feature until an Arrow 59 compatible Iceberg SDK is available on crates.io. Existing Iceberg users can stay on the 0.6 line. The workspace retains the adapter for development.

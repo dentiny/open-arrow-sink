@@ -1,4 +1,6 @@
 [package]
+# The Arrow 59 SDK is currently a Git dependency.
+publish = false
 name = "open-arrow-sink-iceberg"
 version.workspace = true
 edition.workspace = true
