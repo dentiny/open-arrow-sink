@@ -185,35 +185,25 @@ impl ParallelSink for LanceDatasetSink {
         let existing = destination
             .prepare(&schemas.logical, options.mode, storage_version)
             .await?;
-        let mut existing = existing.map(Arc::new);
-        let append = if let (WriteMode::Append, Some(key), Some(dataset)) =
-            (options.mode, &self.commit_key, &existing)
-        {
-            let prepared =
-                lance_idempotent_commit::AppendToken::prepare(dataset.clone(), key.clone())
+        let existing = existing.map(Arc::new);
+        let (append, existing) = match (options.mode, &self.commit_key, existing) {
+            (WriteMode::Append, Some(key), Some(dataset)) => {
+                let prepared = lance_idempotent_commit::AppendToken::prepare(dataset, key.clone())
                     .await
                     .map_err(open_arrow_sink_core::Error::backend)?;
-            if let lance_idempotent_commit::PreparedAppend::Ready { snapshot, .. } = &prepared {
-                existing = Some(snapshot.clone());
+                let snapshot = prepared.snapshot().cloned();
+                (Some(prepared), snapshot)
             }
-            Some(prepared)
-        } else {
-            None
+            (_, _, dataset) => (None, dataset),
         };
-        let replay = matches!(
-            append,
-            Some(lance_idempotent_commit::PreparedAppend::AlreadyCommitted(_))
-        );
-        if !replay {
-            crate::validation::validate_index_requests(existing.as_deref(), &options).await?;
-        }
+        crate::validation::validate_index_requests(existing.as_deref(), &options).await?;
         let writers = (0..count.get())
             .map(|_| {
                 Box::new(crate::parallel::FragmentWriter::new(
                     schemas.clone(),
                     &destination,
                     existing.clone(),
-                    replay,
+                    append.is_some() && existing.is_none(),
                     params.clone(),
                     &options,
                 )) as Box<dyn DataWriter<Output = Self::Output>>

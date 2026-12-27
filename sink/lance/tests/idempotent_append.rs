@@ -95,15 +95,19 @@ async fn concurrent_attempts_converge() {
     let sink = sink.with_commit_key("same");
     let batch = int64_batch("id", vec![None, Some(1)]);
     let options = unordered_options().with_mode(WriteMode::Append);
-    let write = || {
-        write_batches(
-            &sink,
-            uri.clone(),
-            std::slice::from_ref(&batch),
-            options.clone(),
-        )
-    };
-    tokio::join!(write(), write());
+    // Open both writers before publication so this also covers a late duplicate.
+    let open = || sink.open(uri.clone(), batch.schema(), options.clone());
+    let (a, b) = tokio::join!(open(), open());
+    let (mut a, mut b) = (a.unwrap(), b.unwrap());
+    a.write(batch.clone()).await.unwrap();
+    b.write(batch).await.unwrap();
+    let (first, second) = tokio::join!(a.commit(), b.commit());
+    let mut counts = [
+        first.unwrap().rows_committed,
+        second.unwrap().rows_committed,
+    ];
+    counts.sort_unstable();
+    assert_eq!(counts, [0, 2]);
     check(&sink, &uri, 2, 3).await;
 }
 
