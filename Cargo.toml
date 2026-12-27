@@ -43,7 +43,7 @@ lance-table = { version = "15.0.0", default-features = false }
 object_store = { version = "0.14.2", default-features = false }
 open-arrow-sink-test-support = { path = "test-support" }
 async-stream = "0.3"
-lance-idempotent-commit = "0.1.0"
+lance-idempotent-commit = "0.1.1"
 bytes = "1"
 serde = "1"
 typetag = "0.2"

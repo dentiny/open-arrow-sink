@@ -3463,9 +3463,9 @@ dependencies = [
 
 [[package]]
 name = "lance-idempotent-commit"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9c3552e4bcd9251f9e5fca9e76087799e8547bbc329873ab799b9a848c4a48d"
+checksum = "6e990cdccaa5520d018442ce2a0b39080b2cf288281fac64dd5e2791fd5dbf00"
 dependencies = [
  "blake3",
  "lance",

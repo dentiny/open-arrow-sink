@@ -1,4 +1,4 @@
-use lance_idempotent_commit::{CommitOutcome, PreparedAppend};
+use lance_idempotent_commit::PreparedAppend;
 use std::sync::Arc;
 
 use lance::dataset::transaction::{Operation, Transaction};
@@ -43,7 +43,7 @@ impl LanceCommitter {
 #[async_trait]
 impl SessionCommitter<LanceFragments> for LanceCommitter {
     async fn commit(
-        self: Box<Self>,
+        mut self: Box<Self>,
         outputs: Vec<LanceFragments>,
     ) -> Result<open_arrow_sink_core::CommitSummary> {
         let mut summary = open_arrow_sink_core::CommitSummary::default();
@@ -52,21 +52,17 @@ impl SessionCommitter<LanceFragments> for LanceCommitter {
             summary.rows_skipped += output.summary.rows_skipped;
             summary.rows_failed_blobs += output.summary.rows_failed_blobs;
         }
-        if matches!(self.append, Some(PreparedAppend::AlreadyCommitted(_))) {
-            return Ok(summary);
-        }
-        let transaction = merge_transactions(outputs)?;
-        if let Some(PreparedAppend::Ready { token, snapshot }) = &self.append {
-            let outcome = token
-                .commit_with(snapshot.clone(), transaction, |builder| {
-                    self.configure(builder)
-                })
+        if let Some(prepared) = self.append.take() {
+            let outcome = prepared
+                .execute_with(
+                    |_| async move { merge_transactions(outputs).map_err(error::native_storage) },
+                    |builder| self.configure(builder),
+                )
                 .await
                 .map_err(Error::backend)?;
-            if matches!(outcome, CommitOutcome::AlreadyCommitted(_)) {
-                summary.rows_committed = 0;
-            }
+            summary.rows_committed = outcome.rows_committed(summary.rows_committed);
         } else {
+            let transaction = merge_transactions(outputs)?;
             self.configure(self.destination.commit_builder())
                 .execute(transaction)
                 .await
